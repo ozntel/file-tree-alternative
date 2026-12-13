@@ -1,5 +1,10 @@
 # Release Updates
 
+## Version 2.6.5
+
+- Ctrl/Cmd + Click Opens the Note in a New Tab, Ctrl/Cmd + Shift + Click Opens It to the Right
+- Multiselect Moved to Alt/Option + Click, the Same Keys as Obsidian's File Explorer (Shift + Click Still Selects a Range)
+
 ## Version 2.6.4
 
 - Mobile Spacing Toggle and Compact Preview Rows
