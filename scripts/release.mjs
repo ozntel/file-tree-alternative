@@ -27,7 +27,7 @@ const fail = (message) => {
 
 const commandExists = (cmd) => {
     try {
-        run(cmd, ['--version'], { stdio: 'ignore' });
+        execFileSync(cmd, ['--version'], { stdio: 'ignore' }); // run() would call .trim() on null output and always fail
         return true;
     } catch {
         return false;
