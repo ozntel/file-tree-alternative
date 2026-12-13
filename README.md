@@ -83,7 +83,7 @@ Press **Escape** to close the search box.
 
 Select several notes and act on all of them at once.
 
--   **Desktop:** Ctrl/Cmd + click to add or remove a note, Shift + click to select a range.
+-   **Desktop:** Alt/Option + click to add or remove a note, Shift + click to select a range (the same keys as Obsidian's file explorer).
 -   **Mobile (and desktop):** long-press (or right-click) a note and choose **Select**, then tap notes to add or remove them.
 
 While selecting, each note shows a checkbox, the header shows how many notes are selected with **Select all** and **Done**, and a bar at the bottom lets you **Move**, **Pin/Unpin** or **Delete** the selection. Press **Escape** or **Done** to finish.
@@ -136,9 +136,9 @@ Install the [Style Settings](https://github.com/mgmeyers/obsidian-style-settings
 
 | Action                          | How                                                    |
 | ------------------------------- | ------------------------------------------------------ |
-| Open a note in a new tab        | Middle-click, or **Open in a new tab** in the menu     |
-| Open a note to the right        | **Open to right** in the menu                          |
-| Select multiple notes           | Ctrl/Cmd + click, Shift + click, or **Select** in the menu |
+| Open a note in a new tab        | Ctrl/Cmd + click, middle-click, or **Open in a new tab** in the menu |
+| Open a note to the right        | Ctrl/Cmd + Shift + click, or **Open to right** in the menu |
+| Select multiple notes           | Alt/Option + click, Shift + click, or **Select** in the menu |
 | Focus on a folder / go up       | Double-click the folder                                |
 | Open a folder note              | Shift + click the folder                               |
 | Clear the selection             | Escape                                                 |
