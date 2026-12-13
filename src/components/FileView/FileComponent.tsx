@@ -444,9 +444,23 @@ const NavFile = React.memo((props: {
     }, [showFileNameAsFullPath, file.path]);
 
     const handleFileClick = (e: React.MouseEvent) => {
-        // Any multi-select (Ctrl/Cmd or Shift click) switches on selection mode, so its header and action bar show up
-        if ((selectionMode && !e.shiftKey) || e.metaKey || e.ctrlKey) {
-            // Toggle selection (plain tap in selection mode, Ctrl/Cmd click otherwise)
+        // Same modifiers as Obsidian's file explorer:
+        // Ctrl/Cmd click opens in a new tab (with Shift/Alt to the right), Alt/Option click toggles selection, Shift click selects a range
+        if (e.metaKey || e.ctrlKey) {
+            // Outside selection mode the opened note gets highlighted like a plain click; a running selection is kept
+            if (!selectionMode) {
+                setSelectedFiles([file.path]);
+                lastSelectedFileRef.current = file.path;
+            }
+            FileViewHandlers.openFile({
+                e,
+                file,
+                plugin,
+                setActiveOzFile,
+            });
+        } else if ((selectionMode && !e.shiftKey) || e.altKey) {
+            // Toggle selection (plain tap in selection mode, Alt/Option click otherwise).
+            // Any multi-select switches on selection mode, so its header and action bar show up
             setSelectedFiles((prev) => (prev.includes(file.path) ? prev.filter((p) => p !== file.path) : [...prev, file.path]));
             lastSelectedFileRef.current = file.path;
             setSelectionMode(true);
