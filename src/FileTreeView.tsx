@@ -42,6 +42,7 @@ export class FileTreeView extends ItemView {
 
     constructFileTree(folderPath: string, vaultChange: string) {
         this.destroy();
+        this.contentEl.addClass('oz-file-tree-view-content');
         this.root = createRoot(this.contentEl);
         this.root.render(
             <div className="file-tree-plugin-view">
