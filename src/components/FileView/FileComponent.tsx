@@ -14,6 +14,9 @@ import LazyLoad from 'react-lazy-load';
 import usePreview from 'hooks/usePreview';
 import * as PreviewCache from 'utils/previewCache';
 
+// Number of rows sharing one lazy loaded block in the file list
+const FILES_PER_BLOCK = 25;
+
 interface FilesProps {
     plugin: FileTreeAlternativePlugin;
 }
@@ -95,6 +98,14 @@ export function FileComponent(props: FilesProps) {
             }),
         [excludedFolders, excludedExtensions, ozPinnedFiles, ozFileList, plugin.settings.sortFilesBy, plugin.settings.sortReverse]
     );
+
+    // Rows are lazy loaded in blocks: a placeholder (and its IntersectionObserver) per file made search
+    // slow in large vaults, because each key stroke added or removed thousands of them
+    const fileBlocks: OZFile[][] = useMemo(() => {
+        const blocks: OZFile[][] = [];
+        for (let i = 0; i < filesToList.length; i += FILES_PER_BLOCK) blocks.push(filesToList.slice(i, i + FILES_PER_BLOCK));
+        return blocks;
+    }, [filesToList]);
 
     // Rows only receive simple flags so they can skip re-rendering; list-wide data they need inside
     // event handlers (range select, drag, context menu) is read from this ref at event time instead
@@ -307,29 +318,25 @@ export function FileComponent(props: FilesProps) {
                                             : ' file-tree-files-fixed'
                                         : ''
                                 }`}>
-                                {filesToList.map((file) => {
-                                    return (
-                                        <LazyLoad height={rowHeight} key={file.path}>
-                                            <NavFile
-                                                file={file}
-                                                plugin={plugin}
-                                                isActive={activeOzFile?.path === file.path}
-                                                isSelected={selectedPaths.has(file.path)}
-                                                isPinned={pinnedPaths.has(file.path)}
-                                                iconBeforeFileName={plugin.settings.iconBeforeFileName}
-                                                showFileNameAsFullPath={plugin.settings.showFileNameAsFullPath}
-                                                previewOptions={previewMode ? previewOptions : null}
-                                                selectionMode={selectionMode}
-                                                setSelectionMode={setSelectionMode}
-                                                listStateRef={listStateRef}
-                                                setSelectedFiles={setSelectedFiles}
-                                                setOzPinnedFiles={setOzPinnedFiles}
-                                                setActiveOzFile={setActiveOzFile}
-                                                lastSelectedFileRef={lastSelectedFileRef}
-                                            />
-                                        </LazyLoad>
-                                    );
-                                })}
+                                {fileBlocks.map((files, blockIndex) => (
+                                    <LazyLoad height={rowHeight * files.length} key={`${activeFolderPath}-${blockIndex}`}>
+                                        <NavFileBlock
+                                            files={files}
+                                            plugin={plugin}
+                                            activePath={activeOzFile?.path}
+                                            selectedPaths={selectedPaths}
+                                            pinnedPaths={pinnedPaths}
+                                            previewOptions={previewMode ? previewOptions : null}
+                                            selectionMode={selectionMode}
+                                            setSelectionMode={setSelectionMode}
+                                            listStateRef={listStateRef}
+                                            setSelectedFiles={setSelectedFiles}
+                                            setOzPinnedFiles={setOzPinnedFiles}
+                                            setActiveOzFile={setActiveOzFile}
+                                            lastSelectedFileRef={lastSelectedFileRef}
+                                        />
+                                    </LazyLoad>
+                                ))}
                             </div>
                             {/* End: File List */}
 
@@ -552,6 +559,36 @@ const NavFile = React.memo((props: {
         </div>
     );
 });
+
+/* ----------- BLOCK OF NAVFILES (rendered once scrolled into view) ----------- */
+
+const NavFileBlock = (
+    props: Omit<React.ComponentProps<typeof NavFile>, 'file' | 'isActive' | 'isSelected' | 'isPinned' | 'iconBeforeFileName' | 'showFileNameAsFullPath'> & {
+        files: OZFile[];
+        activePath: string | undefined;
+        selectedPaths: Set<string>;
+        pinnedPaths: Set<string>;
+    }
+) => {
+    const { files, activePath, selectedPaths, pinnedPaths, ...rowProps } = props;
+    const { iconBeforeFileName, showFileNameAsFullPath } = props.plugin.settings;
+    return (
+        <React.Fragment>
+            {files.map((file) => (
+                <NavFile
+                    {...rowProps}
+                    key={file.path}
+                    file={file}
+                    isActive={activePath === file.path}
+                    isSelected={selectedPaths.has(file.path)}
+                    isPinned={pinnedPaths.has(file.path)}
+                    iconBeforeFileName={iconBeforeFileName}
+                    showFileNameAsFullPath={showFileNameAsFullPath}
+                />
+            ))}
+        </React.Fragment>
+    );
+};
 
 /* ----------- NAVFILE PREVIEW (excerpt, date, tags, thumbnail) ----------- */
 
