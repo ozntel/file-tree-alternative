@@ -878,3 +878,9 @@ button.oz-selection-action:disabled {
     font-size: 12px;
     padding: 8px 2px;
 }
+
+/* On Android the bottom safe area includes the open keyboard. Obsidian already shrinks the app by the keyboard height,
+   so its default view padding (safe area) would take that space a second time and leave the file list blank */
+.is-mobile .workspace-leaf-content .view-content.oz-file-tree-view-content {
+    padding-bottom: max(calc(var(--safe-area-inset-bottom, 0px) - var(--keyboard-height, 0px)), var(--size-4-8, 32px));
+}
