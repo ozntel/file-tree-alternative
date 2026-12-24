@@ -1,5 +1,9 @@
 # Release Updates
 
+## Version 2.6.7
+
+- Mobile: File List No Longer Goes Blank Above the Open Keyboard
+
 ## Version 2.6.6
 
 - Faster File Search and List Rendering in Large Vaults, Results Still Update While Typing
