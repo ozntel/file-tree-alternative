@@ -1,5 +1,9 @@
 # Release Updates
 
+## Version 2.6.6
+
+- Faster File Search and List Rendering in Large Vaults, Results Still Update While Typing
+
 ## Version 2.6.5
 
 - Ctrl/Cmd + Click Opens the Note in a New Tab, Ctrl/Cmd + Shift + Click Opens It to the Right
