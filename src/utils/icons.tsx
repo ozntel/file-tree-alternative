@@ -7,7 +7,7 @@ import { CgCloseO, CgAdd, CgRemove } from 'react-icons/cg';
 import { FaTimesCircle, FaThumbtack, FaArrowCircleLeft } from 'react-icons/fa';
 import { AiFillFilePdf, AiFillFileImage, AiFillFileWord } from 'react-icons/ai';
 import { IoIosSearch, IoIosEye, IoIosEyeOff, IoIosAddCircle, IoIosCloseCircleOutline, IoIosArrowBack, IoMdArrowDropright } from 'react-icons/io';
-import { MdOutlineCreateNewFolder, MdDriveFileMove } from 'react-icons/md';
+import { MdOutlineCreateNewFolder, MdDriveFileMove, MdOutlineFindInPage } from 'react-icons/md';
 import { CgChevronDoubleDown, CgChevronDoubleUp, CgSortAz } from 'react-icons/cg';
 
 const MinusSquareO = (props: any) => (
@@ -119,4 +119,5 @@ export {
     BiTrash,
     BiCheck,
     MdDriveFileMove,
+    MdOutlineFindInPage,
 };

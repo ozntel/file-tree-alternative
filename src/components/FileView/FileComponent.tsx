@@ -13,9 +13,13 @@ import * as FileViewHandlers from 'components/FileView/handlers';
 import LazyLoad from 'react-lazy-load';
 import usePreview from 'hooks/usePreview';
 import * as PreviewCache from 'utils/previewCache';
+import { ContentQuery, ContentResults, NO_CONTENT_RESULTS, searchContent } from 'utils/contentSearch';
 
 // Number of rows sharing one lazy loaded block in the file list
 const FILES_PER_BLOCK = 25;
+
+// Typing pause before the note texts are searched
+const CONTENT_SEARCH_DELAY_MS = 250;
 
 interface FilesProps {
     plugin: FileTreeAlternativePlugin;
@@ -47,6 +51,14 @@ export function FileComponent(props: FilesProps) {
     // Selection mode: taps toggle files instead of opening them (multi-select without modifier keys, e.g. on mobile)
     const [selectionMode, setSelectionMode] = useState<boolean>(false);
 
+    // Search in note content (opt-in setting). The results are kept apart from ozFileList, so late results neither
+    // scroll the list back to the active file nor interfere with the vault change handling in the Main Component
+    const [contentSearchActive, setContentSearchActive] = useState<boolean>(plugin.settings.searchContentActive);
+    const [contentQuery, setContentQuery] = useState<ContentQuery | null>(null);
+    const [contentResults, setContentResults] = useState<ContentResults>(NO_CONTENT_RESULTS);
+    const [contentSearching, setContentSearching] = useState<boolean>(false);
+    const contentSearchOn = plugin.settings.searchContent && contentSearchActive;
+
     // Force Update
     const forceUpdate = useForceUpdate();
 
@@ -69,11 +81,13 @@ export function FileComponent(props: FilesProps) {
         setTreeHeader(Util.getFolderName(activeFolderPath, plugin.app));
         setSelectedFiles([]);
         setSelectionMode(false);
+        setContentQuery(null);
         lastSelectedFileRef.current = null;
     }, [activeFolderPath]);
 
     // File List Update once showSubFolders change
     useEffect(() => {
+        setContentQuery(null);
         setOzFileList(
             Util.getFilesUnderPath({
                 path: activeFolderPath,
@@ -84,20 +98,59 @@ export function FileComponent(props: FilesProps) {
         );
     }, [showSubFolders, excludedExtensions, excludedFolders]);
 
+    // Search the note texts after a short typing pause. Each new query cancels the running search
+    useEffect(() => {
+        setContentResults(NO_CONTENT_RESULTS);
+        setContentSearching(false);
+        if (!contentSearchOn || !contentQuery || contentQuery.phrase.trim() === '') return;
+
+        let runId = 0;
+        let timer: number;
+        const startSearch = () => {
+            const currentRun = ++runId;
+            window.clearTimeout(timer);
+            timer = window.setTimeout(async () => {
+                setContentSearching(true);
+                try {
+                    await searchContent({
+                        query: contentQuery,
+                        plugin,
+                        excludedExtensions,
+                        excludedFolders,
+                        isCancelled: () => currentRun !== runId,
+                        onResults: setContentResults,
+                    });
+                } finally {
+                    if (currentRun === runId) setContentSearching(false);
+                }
+            }, CONTENT_SEARCH_DELAY_MS);
+        };
+        startSearch();
+
+        // Renamed or deleted notes would stay in the results with their old path
+        const { vault } = plugin.app;
+        const vaultEvents = [vault.on('rename', startSearch), vault.on('delete', startSearch)];
+        return () => {
+            runId++;
+            window.clearTimeout(timer);
+            vaultEvents.forEach((eventRef) => vault.offref(eventRef));
+        };
+    }, [contentQuery, contentSearchOn, excludedExtensions, excludedFolders]);
+
     // To focus on Search box if visible set
     useEffect(() => {
         if (searchBoxVisible) searchInput.current.focus();
     }, [searchBoxVisible]);
 
-    const filesToList: OZFile[] = useMemo(
-        () =>
-            FileViewHandlers.sortedFiles({
-                fileList: ozFileList,
-                plugin: plugin,
-                ozPinnedFiles: ozPinnedFiles,
-            }),
-        [excludedFolders, excludedExtensions, ozPinnedFiles, ozFileList, plugin.settings.sortFilesBy, plugin.settings.sortReverse]
-    );
+    // Name matches first, then the notes that only match by their content, both in the selected sort order
+    const filesToList: OZFile[] = useMemo(() => {
+        const { matches, excludedPaths } = contentResults;
+        const sortFiles = (fileList: OZFile[]) => FileViewHandlers.sortedFiles({ fileList, plugin, ozPinnedFiles });
+        const namedFiles = sortFiles(excludedPaths.size > 0 ? ozFileList.filter((f) => !excludedPaths.has(f.path)) : ozFileList);
+        if (matches.length === 0) return namedFiles;
+        const listedPaths = new Set(ozFileList.map((f) => f.path));
+        return [...namedFiles, ...sortFiles(matches.filter((f) => !listedPaths.has(f.path)))];
+    }, [excludedFolders, excludedExtensions, ozPinnedFiles, ozFileList, contentResults, plugin.settings.sortFilesBy, plugin.settings.sortReverse]);
 
     // Rows are lazy loaded in blocks: a placeholder (and its IntersectionObserver) per file made search
     // slow in large vaults, because each key stroke added or removed thousands of them
@@ -134,6 +187,7 @@ export function FileComponent(props: FilesProps) {
     // Toggle Search Box Visibility State
     const toggleSearchBox = () => {
         setSearchPhrase('');
+        setContentQuery(null);
         setSearchBoxVisible(!searchBoxVisible);
         setOzFileList(
             Util.getFilesUnderPath({
@@ -143,6 +197,12 @@ export function FileComponent(props: FilesProps) {
                 excludedFolders: excludedFolders,
             })
         );
+    };
+
+    const toggleContentSearch = async () => {
+        plugin.settings.searchContentActive = !contentSearchActive;
+        setContentSearchActive(!contentSearchActive);
+        await plugin.saveSettings();
     };
 
     const toggleShowSubFolders = async () => {
@@ -233,6 +293,20 @@ export function FileComponent(props: FilesProps) {
                                                     />
                                                 </div>
                                             )}
+                                            {plugin.settings.searchContent && searchBoxVisible && (
+                                                <div
+                                                    className={`oz-nav-action-button oz-content-search-button${contentSearchOn ? ' is-active' : ''}${
+                                                        contentSearching ? ' is-searching' : ''
+                                                    }`}
+                                                    // Keeps the focus (and the mobile keyboard) in the search box
+                                                    onMouseDown={(e) => e.preventDefault()}>
+                                                    <Icons.MdOutlineFindInPage
+                                                        onClick={toggleContentSearch}
+                                                        size={topIconSize}
+                                                        aria-label={contentSearchOn ? 'Search Only in Names' : 'Search in Names and Content'}
+                                                    />
+                                                </div>
+                                            )}
                                             {plugin.settings.showFilesFromSubFoldersButton && (
                                                 <div className="oz-nav-action-button">
                                                     {showSubFolders ? (
@@ -293,6 +367,7 @@ export function FileComponent(props: FilesProps) {
                                                     excludedExtensions,
                                                     excludedFolders,
                                                     focusedFolder,
+                                                    setContentQuery,
                                                 });
                                             }}
                                             onKeyDown={(e) => {

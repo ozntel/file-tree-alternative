@@ -61,3 +61,26 @@ export const prepareQueryMatcher = (query: string) => {
     return (candidates: string[]) =>
         groups.some((group) => group.every((term) => candidates.some((c) => term.test(c)) !== term.negate));
 };
+
+// Matcher for note name + note text, used by the optional content search. Terms may be spread over name and text.
+// Fuzzy terms only look at the name, in a long text their letters would match nearly everything.
+// Returns null when reading the notes can't add anything useful: only fuzzy terms or single latin letters
+export const prepareContentMatcher = (query: string): ((name: string, content: string) => boolean) | null => {
+    const groups = parseSearchQuery(query);
+    const worthReading = groups.some((group) => group.some((term) => !term.fuzzy && (term.text.length > 1 || term.text.charCodeAt(0) > 127)));
+    if (!worthReading) return null;
+    const matchers = groups.map((group) =>
+        group.map((term) => {
+            const nameMatches = makeTermMatcher(term);
+            const lowerText = term.text.toLowerCase();
+            return {
+                negate: term.negate,
+                test: (name: string, lowerContent: string) => nameMatches(name) || (!term.fuzzy && lowerContent.includes(lowerText)),
+            };
+        })
+    );
+    return (name, content) => {
+        const lowerContent = content.toLowerCase();
+        return matchers.some((group) => group.every((term) => term.test(name, lowerContent) !== term.negate));
+    };
+};

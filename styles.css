@@ -179,6 +179,21 @@ settings:
     vertical-align: middle !important;
 }
 
+/* Toggle for searching in names only or in names and content */
+.oz-content-search-button.is-active {
+    color: var(--interactive-accent);
+}
+
+.oz-content-search-button.is-searching svg {
+    animation: oz-content-searching 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes oz-content-searching {
+    to {
+        opacity: 0.3;
+    }
+}
+
 .oz-input-container {
     margin-bottom: 3px !important;
     margin-top: 3px !important;

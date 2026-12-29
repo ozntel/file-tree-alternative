@@ -79,6 +79,8 @@ Click the 🔍 button above the file list (you can hide it with **Search in File
 
 Press **Escape** to close the search box.
 
+**Search in note content (optional):** turn on **Search in Note Content** in the settings to get an extra button above the file list while the search box is open. It switches between searching only names and searching names **and** the text of your notes. Notes that match by name are listed first, and content matches follow after a short typing pause. `all:` works with it as well, while `tag:` and fuzzy `~` terms don't look into the text.
+
 ## ☑️ Multi-Select
 
 Select several notes and act on all of them at once.

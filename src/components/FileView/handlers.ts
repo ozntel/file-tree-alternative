@@ -4,6 +4,7 @@ import { OZFile, eventTypes } from 'utils/types';
 import * as Util from 'utils/Utils';
 import { TFile, TFolder, Menu, normalizePath } from 'obsidian';
 import { prepareQueryMatcher } from 'utils/searchQuery';
+import { ContentQuery } from 'utils/contentSearch';
 import * as newFileUtils from 'utils/newFile';
 import { SetterOrUpdater } from 'recoil';
 import * as Icons from 'utils/icons';
@@ -208,8 +209,10 @@ export const handleSearch = (params: {
     excludedFolders: string[];
     plugin: FileTreeAlternativePlugin;
     focusedFolder: TFolder;
+    setContentQuery: React.Dispatch<React.SetStateAction<ContentQuery | null>>;
 }) => {
-    let { e, activeFolderPath, setSearchPhrase, setOzFileList, setTreeHeader, plugin, focusedFolder, excludedExtensions, excludedFolders } = params;
+    let { e, activeFolderPath, setSearchPhrase, setOzFileList, setTreeHeader, plugin, focusedFolder, excludedExtensions, excludedFolders, setContentQuery } =
+        params;
     var searchPhrase = e.target.value;
     setSearchPhrase(searchPhrase);
     var searchFolder = activeFolderPath;
@@ -217,6 +220,7 @@ export const handleSearch = (params: {
     // Check Tag Regex in Search Phrase
     let tagRegexMatch = searchPhrase.match(searchTagRegex);
     if (tagRegexMatch) {
+        setContentQuery(null);
         setTreeHeader('Files with Tag');
         if (tagRegexMatch[1] === undefined || tagRegexMatch[1].replace(/\s/g, '').length === 0) {
             setOzFileList([]);
@@ -254,6 +258,8 @@ export const handleSearch = (params: {
         getAllFiles,
     });
     setOzFileList(filteredFiles);
+    // Note texts are searched separately (if turned on), names are always listed right away
+    setContentQuery({ phrase: searchPhrase, folder: searchFolder, getAllFiles });
 };
 
 // ----> BULK FILE ACTIONS (multi-select context menu & selection mode action bar) <----- \\
