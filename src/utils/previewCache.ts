@@ -120,8 +120,13 @@ export const extractExcerpt = (content: string, metadata: CachedMetadata | null,
         if (heading && heading[1].trim() === basename.trim()) lines.splice(firstLineIndex, 1);
     }
 
-    const excerpt = lines
-        .join('\n')
+    const excerpt = stripMarkdown(lines.join('\n'));
+
+    return excerpt.length > EXCERPT_MAX_LENGTH ? excerpt.slice(0, EXCERPT_MAX_LENGTH) : excerpt;
+};
+
+export const stripMarkdown = (text: string): string =>
+    text
         .replace(/```[\s\S]*?(```|$)/g, ' ') // code blocks
         .replace(/%%[\s\S]*?(%%|$)/g, ' ') // obsidian comments
         .replace(/<!--[\s\S]*?(-->|$)/g, ' ') // html comments
@@ -139,9 +144,6 @@ export const extractExcerpt = (content: string, metadata: CachedMetadata | null,
         .replace(/\|/g, ' ') // table pipes
         .replace(/\s+/g, ' ')
         .trim();
-
-    return excerpt.length > EXCERPT_MAX_LENGTH ? excerpt.slice(0, EXCERPT_MAX_LENGTH) : excerpt;
-};
 
 // Turns a frontmatter value into display text: lists are joined, links show their alias or name, objects are skipped
 export const formatPropertyValue = (value: unknown): string => {

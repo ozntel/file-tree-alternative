@@ -84,3 +84,51 @@ export const prepareContentMatcher = (query: string): ((name: string, content: s
         return matchers.some((group) => group.every((term) => term.test(name, lowerContent) !== term.negate));
     };
 };
+
+// Text positions [from, to) to highlight
+export type TextRange = [number, number];
+
+const findText = (text: string, searched: string): TextRange[] => {
+    // Case-insensitive regex instead of toLowerCase, which can change the text length (e.g. for the Turkish İ)
+    const regex = new RegExp(searched.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    const ranges: TextRange[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(text)) !== null) ranges.push([match.index, match.index + match[0].length]);
+    return ranges;
+};
+
+const allTerms = (query: string): Term[] => ([] as Term[]).concat(...parseSearchQuery(query));
+
+const mergeRanges = (ranges: TextRange[]): TextRange[] => {
+    const merged: TextRange[] = [];
+    for (const [from, to] of ranges.sort((a, b) => a[0] - b[0])) {
+        const last = merged[merged.length - 1];
+        if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+        else merged.push([from, to]);
+    }
+    return merged;
+};
+
+// Finds what to highlight for a query. Fuzzy terms are only used for names, as in the search itself
+export const prepareHighlighter = (query: string, options: { fuzzy: boolean }): ((text: string) => TextRange[]) => {
+    const finders = allTerms(query)
+        .filter((term) => !term.negate && (options.fuzzy || !term.fuzzy))
+        .map((term) => {
+            if (!term.fuzzy) return (text: string) => findText(text, term.text);
+            const fuzzyMatch = prepareFuzzySearch(term.text);
+            return (text: string) => (fuzzyMatch(text)?.matches ?? []).map(([from, to]): TextRange => [from, to]);
+        });
+    return (text) => mergeRanges(([] as TextRange[]).concat(...finders.map((find) => find(text))));
+};
+
+// Position of the first searched term in a note text. Terms missing in the name come first, they are the reason
+// why the note is listed
+export const findFirstContentMatch = (query: string, name: string, content: string): TextRange | null => {
+    const terms = allTerms(query).filter((term) => !term.negate && !term.fuzzy);
+    const missingInName = terms.filter((term) => findText(name, term.text).length === 0);
+    for (const candidates of [missingInName, terms]) {
+        const first = candidates.map((term) => findText(content, term.text)[0]).filter(Boolean);
+        if (first.length > 0) return first.reduce((a, b) => (b[0] < a[0] ? b : a));
+    }
+    return null;
+};
