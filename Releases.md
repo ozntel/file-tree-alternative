@@ -1,5 +1,10 @@
 # Release Updates
 
+## Version 2.7.0
+
+- Optional Search in Note Content: Turn on "Search in Note Content" in the Settings, Then Switch Between Names Only and Names + Content with the New Button Next to the Search
+- Search Matches Are Highlighted in the File List, Content Matches Show the Line Where the Text Was Found
+
 ## Version 2.6.7
 
 - Mobile: File List No Longer Goes Blank Above the Open Keyboard

@@ -16,6 +16,8 @@ export interface FileTreeAlternativePluginSettings {
     showRootFolder: boolean;
     showFilesFromSubFolders: boolean;
     searchFunction: boolean;
+    searchContent: boolean;
+    searchContentActive: boolean;
     allSearchOnlyInFocusedFolder: boolean;
     showFilesFromSubFoldersButton: boolean;
     revealActiveFileButton: boolean;
@@ -54,6 +56,8 @@ export const DEFAULT_SETTINGS: FileTreeAlternativePluginSettings = {
     showRootFolder: true,
     showFilesFromSubFolders: true,
     searchFunction: true,
+    searchContent: false,
+    searchContentActive: true,
     allSearchOnlyInFocusedFolder: false,
     showFilesFromSubFoldersButton: true,
     revealActiveFileButton: false,
@@ -387,6 +391,19 @@ export class FileTreeAlternativePluginSettingsTab extends PluginSettingTab {
             .addToggle((toggle) =>
                 toggle.setValue(this.plugin.settings.searchFunction).onChange((value) => {
                     this.plugin.settings.searchFunction = value;
+                    this.plugin.saveSettings();
+                    this.refreshView();
+                })
+            );
+
+        new Setting(containerEl)
+            .setName('Search in Note Content')
+            .setDesc(
+                `Turn on this option if you want to search the text of your notes as well. It adds a button above the file list, visible while the search box is open, to switch between searching only names and searching names and content. The first search can take a moment in large vaults, especially on mobile.`
+            )
+            .addToggle((toggle) =>
+                toggle.setValue(this.plugin.settings.searchContent).onChange((value) => {
+                    this.plugin.settings.searchContent = value;
                     this.plugin.saveSettings();
                     this.refreshView();
                 })

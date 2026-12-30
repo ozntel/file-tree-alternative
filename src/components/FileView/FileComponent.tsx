@@ -12,10 +12,18 @@ import useLongPress from 'hooks/useLongPress';
 import * as FileViewHandlers from 'components/FileView/handlers';
 import LazyLoad from 'react-lazy-load';
 import usePreview from 'hooks/usePreview';
+import useSearchSnippet from 'hooks/useSearchSnippet';
+import { prepareHighlighter } from 'utils/searchQuery';
 import * as PreviewCache from 'utils/previewCache';
+import { ContentQuery, ContentResults, NO_CONTENT_RESULTS, searchContent } from 'utils/contentSearch';
 
 // Number of rows sharing one lazy loaded block in the file list
 const FILES_PER_BLOCK = 25;
+
+// Typing pause before the note texts are searched
+const CONTENT_SEARCH_DELAY_MS = 250;
+// Height of the line showing the content match in the compact list style
+const SNIPPET_LINE_HEIGHT = 17;
 
 interface FilesProps {
     plugin: FileTreeAlternativePlugin;
@@ -47,6 +55,14 @@ export function FileComponent(props: FilesProps) {
     // Selection mode: taps toggle files instead of opening them (multi-select without modifier keys, e.g. on mobile)
     const [selectionMode, setSelectionMode] = useState<boolean>(false);
 
+    // Search in note content (opt-in setting). The results are kept apart from ozFileList, so late results neither
+    // scroll the list back to the active file nor interfere with the vault change handling in the Main Component
+    const [contentSearchActive, setContentSearchActive] = useState<boolean>(plugin.settings.searchContentActive);
+    const [contentQuery, setContentQuery] = useState<ContentQuery | null>(null);
+    const [contentResults, setContentResults] = useState<ContentResults>(NO_CONTENT_RESULTS);
+    const [contentSearching, setContentSearching] = useState<boolean>(false);
+    const contentSearchOn = plugin.settings.searchContent && contentSearchActive;
+
     // Force Update
     const forceUpdate = useForceUpdate();
 
@@ -69,11 +85,13 @@ export function FileComponent(props: FilesProps) {
         setTreeHeader(Util.getFolderName(activeFolderPath, plugin.app));
         setSelectedFiles([]);
         setSelectionMode(false);
+        setContentQuery(null);
         lastSelectedFileRef.current = null;
     }, [activeFolderPath]);
 
     // File List Update once showSubFolders change
     useEffect(() => {
+        setContentQuery(null);
         setOzFileList(
             Util.getFilesUnderPath({
                 path: activeFolderPath,
@@ -84,20 +102,59 @@ export function FileComponent(props: FilesProps) {
         );
     }, [showSubFolders, excludedExtensions, excludedFolders]);
 
+    // Search the note texts after a short typing pause. Each new query cancels the running search
+    useEffect(() => {
+        setContentResults(NO_CONTENT_RESULTS);
+        setContentSearching(false);
+        if (!contentSearchOn || !contentQuery || contentQuery.phrase.trim() === '') return;
+
+        let runId = 0;
+        let timer: number;
+        const startSearch = () => {
+            const currentRun = ++runId;
+            window.clearTimeout(timer);
+            timer = window.setTimeout(async () => {
+                setContentSearching(true);
+                try {
+                    await searchContent({
+                        query: contentQuery,
+                        plugin,
+                        excludedExtensions,
+                        excludedFolders,
+                        isCancelled: () => currentRun !== runId,
+                        onResults: setContentResults,
+                    });
+                } finally {
+                    if (currentRun === runId) setContentSearching(false);
+                }
+            }, CONTENT_SEARCH_DELAY_MS);
+        };
+        startSearch();
+
+        // Renamed or deleted notes would stay in the results with their old path
+        const { vault } = plugin.app;
+        const vaultEvents = [vault.on('rename', startSearch), vault.on('delete', startSearch)];
+        return () => {
+            runId++;
+            window.clearTimeout(timer);
+            vaultEvents.forEach((eventRef) => vault.offref(eventRef));
+        };
+    }, [contentQuery, contentSearchOn, excludedExtensions, excludedFolders]);
+
     // To focus on Search box if visible set
     useEffect(() => {
         if (searchBoxVisible) searchInput.current.focus();
     }, [searchBoxVisible]);
 
-    const filesToList: OZFile[] = useMemo(
-        () =>
-            FileViewHandlers.sortedFiles({
-                fileList: ozFileList,
-                plugin: plugin,
-                ozPinnedFiles: ozPinnedFiles,
-            }),
-        [excludedFolders, excludedExtensions, ozPinnedFiles, ozFileList, plugin.settings.sortFilesBy, plugin.settings.sortReverse]
-    );
+    // Name matches first, then the notes that only match by their content, both in the selected sort order
+    const filesToList: OZFile[] = useMemo(() => {
+        const { matches, excludedPaths } = contentResults;
+        const sortFiles = (fileList: OZFile[]) => FileViewHandlers.sortedFiles({ fileList, plugin, ozPinnedFiles });
+        const namedFiles = sortFiles(excludedPaths.size > 0 ? ozFileList.filter((f) => !excludedPaths.has(f.path)) : ozFileList);
+        if (matches.length === 0) return namedFiles;
+        const listedPaths = new Set(ozFileList.map((f) => f.path));
+        return [...namedFiles, ...sortFiles(matches.filter((f) => !listedPaths.has(f.path)))];
+    }, [excludedFolders, excludedExtensions, ozPinnedFiles, ozFileList, contentResults, plugin.settings.sortFilesBy, plugin.settings.sortReverse]);
 
     // Rows are lazy loaded in blocks: a placeholder (and its IntersectionObserver) per file made search
     // slow in large vaults, because each key stroke added or removed thousands of them
@@ -125,6 +182,10 @@ export function FileComponent(props: FilesProps) {
     const selectedPaths = useMemo(() => new Set(selectedFiles), [selectedFiles]);
     const pinnedPaths = useMemo(() => new Set(ozPinnedFiles.map((f) => f.path)), [ozPinnedFiles]);
 
+    // Found text is highlighted in the names, content matches also show the line where the text was found
+    const highlightQuery = contentQuery?.phrase.trim() ?? '';
+    const contentMatchPaths = useMemo(() => new Set(contentResults.matches.map((f) => f.path)), [contentResults]);
+
     // Go Back Button - Sets Main Component View to Folder
     const handleGoBack = (e: React.MouseEvent) => {
         setView('folder');
@@ -134,6 +195,7 @@ export function FileComponent(props: FilesProps) {
     // Toggle Search Box Visibility State
     const toggleSearchBox = () => {
         setSearchPhrase('');
+        setContentQuery(null);
         setSearchBoxVisible(!searchBoxVisible);
         setOzFileList(
             Util.getFilesUnderPath({
@@ -143,6 +205,12 @@ export function FileComponent(props: FilesProps) {
                 excludedFolders: excludedFolders,
             })
         );
+    };
+
+    const toggleContentSearch = async () => {
+        plugin.settings.searchContentActive = !contentSearchActive;
+        setContentSearchActive(!contentSearchActive);
+        await plugin.saveSettings();
     };
 
     const toggleShowSubFolders = async () => {
@@ -233,6 +301,20 @@ export function FileComponent(props: FilesProps) {
                                                     />
                                                 </div>
                                             )}
+                                            {plugin.settings.searchContent && searchBoxVisible && (
+                                                <div
+                                                    className={`oz-nav-action-button oz-content-search-button${contentSearchOn ? ' is-active' : ''}${
+                                                        contentSearching ? ' is-searching' : ''
+                                                    }`}
+                                                    // Keeps the focus (and the mobile keyboard) in the search box
+                                                    onMouseDown={(e) => e.preventDefault()}>
+                                                    <Icons.MdOutlineFindInPage
+                                                        onClick={toggleContentSearch}
+                                                        size={topIconSize}
+                                                        aria-label={contentSearchOn ? 'Search Only in Names' : 'Search in Names and Content'}
+                                                    />
+                                                </div>
+                                            )}
                                             {plugin.settings.showFilesFromSubFoldersButton && (
                                                 <div className="oz-nav-action-button">
                                                     {showSubFolders ? (
@@ -293,6 +375,7 @@ export function FileComponent(props: FilesProps) {
                                                     excludedExtensions,
                                                     excludedFolders,
                                                     focusedFolder,
+                                                    setContentQuery,
                                                 });
                                             }}
                                             onKeyDown={(e) => {
@@ -319,13 +402,21 @@ export function FileComponent(props: FilesProps) {
                                         : ''
                                 }`}>
                                 {fileBlocks.map((files, blockIndex) => (
-                                    <LazyLoad height={rowHeight * files.length} key={`${activeFolderPath}-${blockIndex}`}>
+                                    <LazyLoad
+                                        height={
+                                            rowHeight * files.length +
+                                            (previewMode ? 0 : files.filter((f) => contentMatchPaths.has(f.path)).length * SNIPPET_LINE_HEIGHT)
+                                        }
+                                        key={`${activeFolderPath}-${blockIndex}`}>
                                         <NavFileBlock
                                             files={files}
                                             plugin={plugin}
                                             activePath={activeOzFile?.path}
                                             selectedPaths={selectedPaths}
                                             pinnedPaths={pinnedPaths}
+                                            contentMatchPaths={contentMatchPaths}
+                                            highlightQuery={highlightQuery}
+                                            highlightContent={contentSearchOn}
                                             previewOptions={previewMode ? previewOptions : null}
                                             selectionMode={selectionMode}
                                             setSelectionMode={setSelectionMode}
@@ -375,6 +466,9 @@ const NavFile = React.memo((props: {
     isActive: boolean;
     isSelected: boolean;
     isPinned: boolean;
+    isContentMatch: boolean;
+    highlightQuery: string;
+    highlightContent: boolean;
     iconBeforeFileName: boolean;
     showFileNameAsFullPath: boolean;
     previewOptions: PreviewOptions | null;
@@ -392,6 +486,9 @@ const NavFile = React.memo((props: {
         isActive,
         isSelected,
         isPinned,
+        isContentMatch,
+        highlightQuery,
+        highlightContent,
         iconBeforeFileName,
         showFileNameAsFullPath,
         previewOptions,
@@ -449,6 +546,10 @@ const NavFile = React.memo((props: {
     const fileDisplayName = useMemo(() => {
         return showFileNameAsFullPath ? Util.getFileNameAndExtension(file.path).fileName : file.basename;
     }, [showFileNameAsFullPath, file.path]);
+
+    const snippet = useSearchSnippet(file.path, isContentMatch ? highlightQuery : '', plugin.app);
+    // Only the note name is searched, so folders of a full path are not highlighted
+    const folderPrefix = fileDisplayName.endsWith(file.basename) ? fileDisplayName.slice(0, -file.basename.length || undefined) : '';
 
     const handleFileClick = (e: React.MouseEvent) => {
         // Same modifiers as Obsidian's file explorer:
@@ -510,7 +611,8 @@ const NavFile = React.memo((props: {
                     </span>
                 )}
                 {iconBeforeFileName && <FileIcon className="oz-nav-file-icon" size={15} />}
-                {fileDisplayName}
+                {folderPrefix}
+                <HighlightedText text={fileDisplayName.slice(folderPrefix.length)} query={highlightQuery} fuzzy={true} />
             </div>
             {isPinned && <Icons.FaThumbtack className="oz-nav-file-tag" size={14} />}
             {file.extension !== 'md' && <span className="oz-nav-file-tag">{file.extension}</span>}
@@ -552,9 +654,23 @@ const NavFile = React.memo((props: {
             {...longPressEvents}>
             {previewOptions ? (
                 // The preview renders the title itself so its thumbnail can sit next to the title and the text
-                <NavFilePreview file={file} plugin={plugin} options={previewOptions} title={titleElement} />
+                <NavFilePreview
+                    file={file}
+                    plugin={plugin}
+                    options={previewOptions}
+                    title={titleElement}
+                    snippet={snippet}
+                    highlightQuery={highlightContent ? highlightQuery : ''}
+                />
             ) : (
-                titleElement
+                <React.Fragment>
+                    {titleElement}
+                    {snippet && (
+                        <div className="oz-nav-file-search-snippet">
+                            <HighlightedText text={snippet} query={highlightQuery} fuzzy={false} />
+                        </div>
+                    )}
+                </React.Fragment>
             )}
         </div>
     );
@@ -563,14 +679,15 @@ const NavFile = React.memo((props: {
 /* ----------- BLOCK OF NAVFILES (rendered once scrolled into view) ----------- */
 
 const NavFileBlock = (
-    props: Omit<React.ComponentProps<typeof NavFile>, 'file' | 'isActive' | 'isSelected' | 'isPinned' | 'iconBeforeFileName' | 'showFileNameAsFullPath'> & {
+    props: Omit<React.ComponentProps<typeof NavFile>, 'file' | 'isActive' | 'isSelected' | 'isPinned' | 'isContentMatch' | 'iconBeforeFileName' | 'showFileNameAsFullPath'> & {
         files: OZFile[];
         activePath: string | undefined;
         selectedPaths: Set<string>;
         pinnedPaths: Set<string>;
+        contentMatchPaths: Set<string>;
     }
 ) => {
-    const { files, activePath, selectedPaths, pinnedPaths, ...rowProps } = props;
+    const { files, activePath, selectedPaths, pinnedPaths, contentMatchPaths, ...rowProps } = props;
     const { iconBeforeFileName, showFileNameAsFullPath } = props.plugin.settings;
     return (
         <React.Fragment>
@@ -582,6 +699,7 @@ const NavFileBlock = (
                     isActive={activePath === file.path}
                     isSelected={selectedPaths.has(file.path)}
                     isPinned={pinnedPaths.has(file.path)}
+                    isContentMatch={contentMatchPaths.has(file.path)}
                     iconBeforeFileName={iconBeforeFileName}
                     showFileNameAsFullPath={showFileNameAsFullPath}
                 />
@@ -590,10 +708,36 @@ const NavFileBlock = (
     );
 };
 
+/* ----------- TEXT WITH THE FOUND PARTS HIGHLIGHTED ----------- */
+
+const HighlightedText = (props: { text: string; query: string; fuzzy: boolean }) => {
+    const { text, query, fuzzy } = props;
+    const ranges = useMemo(() => (query ? prepareHighlighter(query, { fuzzy })(text) : []), [text, query, fuzzy]);
+    if (ranges.length === 0) return <React.Fragment>{text}</React.Fragment>;
+    return (
+        <React.Fragment>
+            {ranges.map(([from, to], i) => (
+                <React.Fragment key={from}>
+                    {text.slice(i === 0 ? 0 : ranges[i - 1][1], from)}
+                    <span className="oz-search-highlight">{text.slice(from, to)}</span>
+                </React.Fragment>
+            ))}
+            {text.slice(ranges[ranges.length - 1][1])}
+        </React.Fragment>
+    );
+};
+
 /* ----------- NAVFILE PREVIEW (excerpt, date, tags, thumbnail) ----------- */
 
-const NavFilePreview = (props: { file: OZFile; plugin: FileTreeAlternativePlugin; options: PreviewOptions; title: React.ReactNode }) => {
-    const { file, plugin, options, title } = props;
+const NavFilePreview = (props: {
+    file: OZFile;
+    plugin: FileTreeAlternativePlugin;
+    options: PreviewOptions;
+    title: React.ReactNode;
+    snippet: string;
+    highlightQuery: string;
+}) => {
+    const { file, plugin, options, title, snippet, highlightQuery } = props;
     const preview = usePreview(file.path, plugin.app);
 
     const thumbnailSrc = useMemo(() => {
@@ -601,6 +745,9 @@ const NavFilePreview = (props: { file: OZFile; plugin: FileTreeAlternativePlugin
         const imageFile = plugin.app.vault.getAbstractFileByPath(preview.imagePath);
         return imageFile instanceof TFile ? plugin.app.vault.getResourcePath(imageFile) : null;
     }, [options.showThumbnail, preview?.imagePath]);
+
+    // For content matches the line with the match replaces the beginning of the note
+    const excerpt = snippet || preview?.excerpt;
 
     const timestamp = preview ? preview[options.dateField] : file.stat[options.dateField];
     const tags = options.showTags && preview ? preview.tags.slice(0, 3) : [];
@@ -611,9 +758,9 @@ const NavFilePreview = (props: { file: OZFile; plugin: FileTreeAlternativePlugin
         <div className="oz-nav-file-preview">
             <div className="oz-nav-file-preview-body">
                 {title}
-                {preview?.excerpt && (
+                {excerpt && (
                     <div className="oz-nav-file-preview-excerpt" style={{ WebkitLineClamp: options.lines }}>
-                        {preview.excerpt}
+                        <HighlightedText text={excerpt} query={highlightQuery} fuzzy={false} />
                     </div>
                 )}
                 <div className="oz-nav-file-preview-meta">

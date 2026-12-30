@@ -179,6 +179,21 @@ settings:
     vertical-align: middle !important;
 }
 
+/* Toggle for searching in names only or in names and content */
+.oz-content-search-button.is-active {
+    color: var(--interactive-accent);
+}
+
+.oz-content-search-button.is-searching svg {
+    animation: oz-content-searching 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes oz-content-searching {
+    to {
+        opacity: 0.3;
+    }
+}
+
 .oz-input-container {
     margin-bottom: 3px !important;
     margin-top: 3px !important;
@@ -239,6 +254,26 @@ div.oz-nav-file.is-selected div.oz-nav-file-title-content {
    which leaves empty space under short notes (e.g. only frontmatter or an image) */
 .oz-file-tree-files .LazyLoad.is-visible {
     height: auto !important;
+}
+
+/* Search Matches: same color as Obsidian's own search results (--text-highlight-bg in older versions) */
+
+.oz-search-highlight {
+    color: var(--text-normal);
+    background-color: var(--highlight-background, var(--text-highlight-bg, rgba(255, 208, 0, 0.4)));
+    border-radius: 2px;
+}
+
+.oz-nav-file-search-snippet {
+    color: var(--text-muted);
+    font-size: var(--oz-fta-file-preview-font-size);
+    font-weight: normal;
+    line-height: 17px;
+    padding: 0px 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
 }
 
 /* Preview File List Style */
